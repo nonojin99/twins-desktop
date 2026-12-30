@@ -1,0 +1,72 @@
+{
+  "name": "twin_pigtail",
+  "frameWidth": 256,
+  "frameHeight": 256,
+  "anims": [
+    {
+      "name": "idle",
+      "row": 0,
+      "frames": 14,
+      "fps": 8.0,
+      "loop": true
+    },
+    {
+      "name": "walk",
+      "row": 1,
+      "frames": 16,
+      "fps": 24.0,
+      "loop": true,
+      "speedDipPerSec": 36.1
+    },
+    {
+      "name": "run",
+      "row": 2,
+      "frames": 10,
+      "fps": 24.0,
+      "loop": true,
+      "speedDipPerSec": 110.0
+    },
+    {
+      "name": "jump",
+      "row": 3,
+      "frames": 5,
+      "fps": 15.0,
+      "loop": false
+    },
+    {
+      "name": "fall",
+      "row": 4,
+      "frames": 8,
+      "fps": 14.0,
+      "loop": true
+    },
+    {
+      "name": "hang",
+      "row": 5,
+      "frames": 10,
+      "fps": 8.0,
+      "loop": true
+    },
+    {
+      "name": "sit",
+      "row": 6,
+      "frames": 12,
+      "fps": 7.0,
+      "loop": true
+    },
+    {
+      "name": "cheer",
+      "row": 7,
+      "frames": 14,
+      "fps": 16.0,
+      "loop": true
+    },
+    {
+      "name": "drag",
+      "row": 8,
+      "frames": 10,
+      "fps": 12.0,
+      "loop": true
+    }
+  ]
+}
