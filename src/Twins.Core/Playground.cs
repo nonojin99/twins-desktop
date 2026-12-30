@@ -633,7 +633,7 @@ public sealed class Playground
                 }
 
                 double gap = twin.Feet.X - House!.Feet.X;
-                double near = (twin.Pigtails ? 175.0 : 205.0) * twin.Scale;
+                double near = ((House.Width * 0.5) + (twin.Pigtails ? 25.0 : 55.0)) * twin.Scale;
                 if (!here.IsTaskbar)
                 {
                     twin.DropDown();
@@ -685,7 +685,7 @@ public sealed class Playground
                 yield return 0;
             }
 
-            double x = House.Feet.X + (side * (twin.Pigtails ? 250.0 : 185.0) * k);
+            double x = House.Feet.X + (side * ((House.Width * 0.5) + (twin.Pigtails ? 100.0 : 35.0)) * k);
             twin.JumpOut(new PxPoint(Math.Clamp(x, work.Left + (40.0 * k), work.Right - (40.0 * k)), work.Bottom));
             foreach (int _ in Wait(0.45))
             {

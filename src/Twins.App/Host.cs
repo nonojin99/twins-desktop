@@ -46,7 +46,7 @@ internal sealed class Host : IDisposable
         Settings settings = Settings.Load();
         MonitorInfo screen = _display.PrimaryMonitor;
         _house = new House(new PxPoint(
-            settings.HouseX ?? screen.WorkAreaPx.Right - (200.0 * screen.Scale), settings.HouseY ?? screen.WorkAreaPx.Bottom), screen.Scale)
+            settings.HouseX ?? screen.WorkAreaPx.Right - (((House.Width * 0.5) + 50.0) * screen.Scale), settings.HouseY ?? screen.WorkAreaPx.Bottom), screen.Scale)
         {
             Shown = settings.House
         };

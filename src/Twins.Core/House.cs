@@ -3,16 +3,19 @@ namespace Twins.Core;
 /// <summary>유리 돔 집. 바닥에 놓여 있고, 마우스로 들어 옮기면 그 자리 바닥으로 내려온다. 안에서는 아이들이 작아진다.</summary>
 public sealed class House
 {
-    // 그림 크기와 그 안의 길(DIP, 왼쪽 위 기준). my/house.py layer=path 로 뽑은 값이다.
-    public const double Width = 300.0;
-    public const double Height = 401.0;
-    public const double ChildSize = 0.42;
+    /// <summary>집 크기. 안의 길과 아이들도 같이 바뀐다.</summary>
+    private const double Zoom = 2.0 / 3.0;
+
+    // Zoom이 1일 때의 그림 크기와 그 안의 길(DIP, 왼쪽 위 기준). my/house.py layer=path 로 뽑은 값이다.
+    public const double Width = 300.0 * Zoom;
+    public const double Height = 401.0 * Zoom;
+    public const double ChildSize = 0.42 * Zoom;
 
     /// <summary>안에서 문 앞까지 난 오솔길이 잔디와 만나는 자리.</summary>
     public const double Gate = 0.684;
 
-    private const double DoorSize = 0.20;
-    private const double BaseGap = 4.0; // 그림 아래 여백
+    private const double DoorSize = 0.20 * Zoom;
+    private const double BaseGap = 4.0 * Zoom; // 그림 아래 여백
 
     private static readonly Track Lawn = new((73.0, 328.8), (89.5, 335.7), (111.4, 339.4), (136.7, 338.1), (163.3, 332.7), (188.6, 326.1), (210.5, 321.2), (227.0, 318.8));
     private static readonly Track Path = new((178.3, 328.8), (175.1, 321.1), (173.2, 298.8), (171.3, 292.0), (168.7, 285.4), (166.0, 279.5));
@@ -75,7 +78,7 @@ public sealed class House
 
         public Track(params (double X, double Y)[] points)
         {
-            _points = points.Select(p => new PxPoint(p.X, p.Y)).ToArray();
+            _points = points.Select(p => new PxPoint(p.X, p.Y) * Zoom).ToArray();
             _along = new double[_points.Length];
             for (int i = 1; i < _points.Length; i++)
             {
