@@ -4,7 +4,7 @@
 
 ## 받아서 켜기
 
-1. 이 저장소의 **Releases**에서 `TwinsPlayground.exe`를 받아요. 설치는 없어요.
+1. [`release/TwinsPlayground.exe`](release/TwinsPlayground.exe)를 열고 오른쪽 위의 **내려받기(Download raw file)** 단추를 눌러요. 설치는 없어요.
 2. 앞으로 둘 폴더로 옮겨서 더블클릭해요. 처음 켤 때는 몇 초 걸려요.
 3. "Windows의 PC 보호" 창이 뜰 수 있어요. 서명(유료 인증서)이 없는 프로그램이라 뜨는 창이에요. **추가 정보 → 실행**을 누르면 켜져요.
 
@@ -36,8 +36,9 @@
 | `src/Twins.Core` | 아이의 동작(`Twin.cs`), 놀이(`Playground.cs`), 대사(`Lines.cs`, `대사.txt`) |
 | `src/Twins.App` | 투명 창, 말풍선, 메뉴 |
 | `tests/Twins.Tests` | 물리, 놀이, 대사 테스트 |
+| `release` | 바로 켤 수 있는 실행 파일 |
 
 ```
 dotnet test tests/Twins.Tests
-dotnet publish src/Twins.App -c Release -r win-x64 -o out
+dotnet publish src/Twins.App -c Release -r win-x64 -o release
 ```
