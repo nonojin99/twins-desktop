@@ -41,9 +41,17 @@ internal abstract class OverlayWindow : Window
         }
     }
 
-    public void RaiseToTop() =>
-        User32.SetWindowPos(_hwnd, NativeConstants.HWND_TOPMOST, 0, 0, 0, 0,
-            NativeConstants.SWP_NOACTIVATE | NativeConstants.SWP_NOOWNERZORDER | NativeConstants.SWP_NOMOVE | NativeConstants.SWP_NOSIZE);
+    /// <summary>앞에서부터 차례로 겹쳐 놓는다. 이미 그 순서면 화면에는 아무 일도 없다.</summary>
+    public static void Stack(IEnumerable<OverlayWindow> frontToBack)
+    {
+        nint above = NativeConstants.HWND_TOPMOST;
+        foreach (OverlayWindow window in frontToBack)
+        {
+            User32.SetWindowPos(window._hwnd, above, 0, 0, 0, 0,
+                NativeConstants.SWP_NOACTIVATE | NativeConstants.SWP_NOOWNERZORDER | NativeConstants.SWP_NOMOVE | NativeConstants.SWP_NOSIZE);
+            above = window._hwnd;
+        }
+    }
 
     private void OnSourceInitialized(object? sender, EventArgs e)
     {

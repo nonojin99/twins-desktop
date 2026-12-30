@@ -7,7 +7,7 @@ using Forms = System.Windows.Forms;
 
 namespace Twins.App;
 
-/// <summary>화면·창 정보, 둘의 놀이, 창 세 개(아이 둘과 말풍선), 작업표시줄 아이콘을 한데 묶어 돌린다.</summary>
+/// <summary>화면·창 정보, 둘의 놀이, 창들(아이 둘, 말풍선, 유리 돔 집), 작업표시줄 아이콘을 한데 묶어 돌린다.</summary>
 internal sealed class Host : IDisposable
 {
     private const string Title = "둥이 놀이터";
@@ -21,6 +21,9 @@ internal sealed class Host : IDisposable
     private readonly Playground _play;
     private readonly (Twin Twin, TwinWindow Window, ThrowEstimator Throw)[] _twins;
     private readonly BubbleWindow _bubble = new();
+    private readonly House _house;
+    private readonly HouseWindow _houseWindow;
+    private readonly GlassWindow _glass;
     private readonly Forms.ContextMenuStrip _menu;
     private readonly Forms.NotifyIcon _tray;
 
@@ -28,6 +31,7 @@ internal sealed class Host : IDisposable
     private PlatformMap _map;
     private double _nextSlowCheck;
     private bool _hidden;
+    private int _stacked = -1;
 
     public Host(Application app)
     {
@@ -39,7 +43,33 @@ internal sealed class Host : IDisposable
         _snapshot = _tracker.Current;
         _map = BuildMap(_snapshot);
 
-        _play = new Playground(Lines.Parse(Lines.BuiltInText), _map, StartPoint, _display.PrimaryMonitor.Scale);
+        Settings settings = Settings.Load();
+        MonitorInfo screen = _display.PrimaryMonitor;
+        _house = new House(new PxPoint(
+            settings.HouseX ?? screen.WorkAreaPx.Right - (200.0 * screen.Scale), settings.HouseY ?? screen.WorkAreaPx.Bottom), screen.Scale)
+        {
+            Shown = settings.House
+        };
+        _house.Step(0.0, _map);
+        _play = new Playground(Lines.Parse(Lines.BuiltInText), _map, StartPoint, screen.Scale, _house) { TalkEnabled = settings.Talk };
+        _houseWindow = new HouseWindow(_house);
+        _houseWindow.DragStarted += feet =>
+        {
+            _play.HoldHouse();
+            _house.Feet = feet;
+        };
+        _houseWindow.DragMoved += feet => _house.Feet = feet;
+        _houseWindow.DragEnded += () =>
+        {
+            _house.Held = false;
+            SaveSettings();
+        };
+        _houseWindow.MouseRightButtonUp += (_, _) => OpenMenu();
+        _glass = new GlassWindow(_house);
+        _houseWindow.Show();
+        _glass.Show();
+        ShowHouseWindows();
+
         _twins = new[] { (_play.Pigtails, "twin_pigtail"), (_play.Bangs, "twin_bangs") }
             .Select(t => (t.Item1, new TwinWindow(t.Item1, new SpriteSheet(t.Item2)), new ThrowEstimator()))
             .ToArray();
@@ -116,6 +146,10 @@ internal sealed class Host : IDisposable
             window.Render();
         }
 
+        _houseWindow.Render();
+        _glass.Render();
+        Restack(force: false);
+
         Twin? speaker = _twins.Select(t => t.Twin).FirstOrDefault(t => t.Speech is not null);
         _bubble.Render(speaker, _display.GetMonitorAt((speaker ?? _play.Pigtails).Feet).WorkAreaPx);
     }
@@ -149,40 +183,44 @@ internal sealed class Host : IDisposable
         if (hide != _hidden)
         {
             _hidden = hide;
-            foreach ((_, TwinWindow window, _) in _twins)
+            foreach (Window window in _twins.Select(t => (Window)t.Window).Append(_bubble))
             {
-                if (hide)
-                {
-                    window.Hide();
-                }
-                else
-                {
-                    window.Show();
-                }
+                window.Visibility = hide ? Visibility.Hidden : Visibility.Visible;
             }
 
-            if (hide)
-            {
-                _bubble.Hide();
-            }
-            else
-            {
-                _bubble.Show();
-            }
+            ShowHouseWindows();
         }
 
         if (!_hidden && !_menu.Visible)
         {
-            foreach ((_, TwinWindow window, _) in _twins)
-            {
-                window.RaiseToTop();
-            }
-
-            _bubble.RaiseToTop();
+            Restack(force: true);
         }
     }
 
-    /// <summary>영상, 게임, 발표처럼 화면을 꽉 채운 창이 아이들이 있는 모니터에 떠 있는지.</summary>
+    private void ShowHouseWindows()
+    {
+        Visibility visibility = _house.Shown && !_hidden ? Visibility.Visible : Visibility.Hidden;
+        _houseWindow.Visibility = _glass.Visibility = visibility;
+    }
+
+    /// <summary>앞에서부터 말풍선, 밖에 있는 아이, 유리, 집 안에 있는 아이, 집 풍경 순서로 겹친다.</summary>
+    private void Restack(bool force)
+    {
+        int behind = (_play.Pigtails.BehindGlass ? 1 : 0) + (_play.Bangs.BehindGlass ? 2 : 0);
+        if (behind == _stacked && !force)
+        {
+            return;
+        }
+
+        _stacked = behind;
+        ILookup<bool, OverlayWindow> twins = _twins.ToLookup(t => t.Twin.BehindGlass, t => (OverlayWindow)t.Window);
+        OverlayWindow.Stack(new OverlayWindow[] { _bubble }.Concat(twins[false]).Append(_glass).Concat(twins[true]).Append(_houseWindow));
+    }
+
+    private void SaveSettings() =>
+        new Settings(_house.Feet.X, _house.Feet.Y, _house.Shown, _play.TalkEnabled).Save();
+
+    /// <summary>영상, 게임, 발표처럼 화면을 꽉 채운 창이 아이들이나 집이 있는 모니터에 떠 있는지.</summary>
     private bool CoveredByFullscreen(double now)
     {
         if (_tracker.QueryForegroundSnapshot(now) is not { IsFullscreen: true } front)
@@ -193,16 +231,32 @@ internal sealed class Host : IDisposable
         // 작업표시줄을 자동으로 숨기면 최대화한 보통 창도 화면을 꽉 채운다. 제목 줄이 있으면 전체 화면이 아니다.
         long style = User32.GetWindowLongPtr(front.Hwnd, NativeConstants.GWL_STYLE).ToInt64();
         return (style & NativeConstants.WS_CAPTION) != NativeConstants.WS_CAPTION &&
-            _twins.Any(t => _display.GetMonitorAt(t.Twin.Feet).Handle == front.MonitorHandle);
+            _twins.Select(t => t.Twin.Feet).Append(_house.Shown ? _house.Feet : _twins[0].Twin.Feet)
+                .Any(feet => _display.GetMonitorAt(feet).Handle == front.MonitorHandle);
     }
 
     private Forms.ContextMenuStrip BuildMenu()
     {
-        var talk = new Forms.ToolStripMenuItem("말하기", null, (_, _) => _play.TalkEnabled = !_play.TalkEnabled);
+        var talk = new Forms.ToolStripMenuItem("말하기", null, (_, _) =>
+        {
+            _play.TalkEnabled = !_play.TalkEnabled;
+            SaveSettings();
+        });
+        var house = new Forms.ToolStripMenuItem("유리 돔 집 놓기", null, (_, _) =>
+        {
+            _play.ShowHouse(!_house.Shown);
+            ShowHouseWindows();
+            SaveSettings();
+        });
         var menu = new Forms.ContextMenuStrip();
-        menu.Opening += (_, _) => talk.Checked = _play.TalkEnabled;
+        menu.Opening += (_, _) =>
+        {
+            talk.Checked = _play.TalkEnabled;
+            house.Checked = _house.Shown;
+        };
         menu.Items.Add("지금 놀기", null, (_, _) => _play.PlayNow());
         menu.Items.Add("화면 가운데로 부르기", null, (_, _) => _play.BringTo(StartPoint, _display.PrimaryMonitor.Scale));
+        menu.Items.Add(house);
         menu.Items.Add(talk);
         menu.Items.Add("대사 고치기", null, (_, _) => Process.Start(new ProcessStartInfo("notepad.exe", $"\"{_file.Path}\"")));
         menu.Items.Add("끝내기", null, (_, _) => _app.Shutdown());

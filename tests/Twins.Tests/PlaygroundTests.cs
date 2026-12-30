@@ -20,7 +20,7 @@ public class PlaygroundTests
     }
 
     private static Playground New(PlatformMap map, int seed, double scale = 1.0) =>
-        new(Lines.Parse(Lines.BuiltInText), map, new PxPoint(960 * scale, 700 * scale), scale, new Random(seed));
+        new(Lines.Parse(Lines.BuiltInText), map, new PxPoint(960 * scale, 700 * scale), scale, rng: new Random(seed));
 
     /// <summary>30분을 돌려도 화면 밖으로 나가거나, 굳거나, 순간이동하지 않는다.</summary>
     [Theory]

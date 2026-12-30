@@ -37,7 +37,7 @@ internal sealed class BubbleWindow : OverlayWindow
         }
 
         double k = speaker.Scale;
-        double head = speaker.Act switch { TwinAct.Sit => 82.0, TwinAct.Cheer => 112.0, _ => 104.0 };
+        double head = speaker.Size * speaker.Act switch { TwinAct.Sit => 82.0, TwinAct.Cheer => 112.0, _ => 104.0 };
         Size size = _balloon.BodySize;
         BubblePlacement place = BubbleLayout.Place(speaker.Feet - new PxPoint(0.0, head * k), size.Width * k, size.Height * k, workArea, 1.0 * k, 4.0 * k, 26.0 * k);
         bool below = place.TailSide == BubbleTailSide.Top;

@@ -1,7 +1,8 @@
 namespace Twins.Core;
 
 /// <summary>
-/// 둘이 노는 순서를 정한다. 평소에는 각자 돌아다니다가 가끔 만나서 술래잡기, 달리기, 수다, 앉아서 쉬기를 한다.
+/// 둘이 노는 순서를 정한다. 평소에는 각자 돌아다니다가 가끔 만나서 술래잡기, 달리기, 수다, 앉아서 쉬기를 하고,
+/// 유리 돔 집이 있으면 들어가서 작아진 채로 숨바꼭질도 한다.
 /// 놀이 하나는 한 프레임에 한 걸음씩 진행하는 반복자(IEnumerator)이고, 아이를 마우스로 잡으면 그 자리에서 끝난다.
 /// </summary>
 public sealed class Playground
@@ -21,13 +22,20 @@ public sealed class Playground
     private Twin? _speaker;
     private int _lastGame = -1;
 
-    public Playground(Lines lines, PlatformMap map, PxPoint start, double scale, Random? rng = null)
+    public Playground(Lines lines, PlatformMap map, PxPoint start, double scale, House? house = null, Random? rng = null)
     {
         Lines = lines;
         _map = map;
         _rng = rng ?? new Random();
         Pigtails = new Twin(true, start + new PxPoint(-150.0 * scale, 0.0));
         Bangs = new Twin(false, start + new PxPoint(150.0 * scale, 0.0));
+        House = house;
+        if (house is { Shown: true })
+        {
+            Pigtails.PutInside(house, 0.42);
+            Bangs.PutInside(house, 0.62);
+        }
+
         _nextWander[Pigtails] = _nextWander[Bangs] = 0.0;
         _scene = Greeting().GetEnumerator();
     }
@@ -35,6 +43,8 @@ public sealed class Playground
     public Twin Pigtails { get; }
 
     public Twin Bangs { get; }
+
+    public House? House { get; }
 
     public Lines Lines { get; set; }
 
@@ -49,6 +59,7 @@ public sealed class Playground
     {
         _now += dt;
         _map = map;
+        House?.Step(dt, map);
         Pigtails.Step(dt, map, previousMap);
         Bangs.Step(dt, map, previousMap);
         StepSpeech();
@@ -73,7 +84,7 @@ public sealed class Playground
 
         Wander(Pigtails);
         Wander(Bangs);
-        if (_now >= _nextScene && Pigtails.Ready && Bangs.Ready && !Talking)
+        if (_now >= _nextScene && Free(Pigtails) && Free(Bangs) && !Talking)
         {
             PlayNow();
         }
@@ -82,7 +93,7 @@ public sealed class Playground
     /// <summary>바로 놀이 하나를 시작한다.</summary>
     public void PlayNow()
     {
-        if (!Pigtails.Ready || !Bangs.Ready)
+        if (!Free(Pigtails) || !Free(Bangs))
         {
             _nextScene = _now;
             return;
@@ -91,11 +102,11 @@ public sealed class Playground
         int game;
         do
         {
-            game = _rng.Next(5);
+            game = _rng.Next(House is { Shown: true } ? 7 : 5);
         }
-        while (game == _lastGame);
-        _lastGame = game;
-        Start(game switch { 0 => Tag(), 1 => Race(), 2 => Chat(), 3 => SitTogether(), _ => CheerTogether() });
+        while (Math.Min(game, 5) == _lastGame);
+        _lastGame = Math.Min(game, 5);
+        Start(game switch { 0 => Tag(), 1 => Race(), 2 => Chat(), 3 => SitTogether(), 4 => CheerTogether(), _ => PlayAtHome() });
     }
 
     /// <summary>둘을 주어진 자리 위에서 떨어뜨린다.</summary>
@@ -103,6 +114,8 @@ public sealed class Playground
     {
         EndScene();
         Hush();
+        Pigtails.LeaveHouse();
+        Bangs.LeaveHouse();
         Pigtails.Body.TeleportTo(point + new PxPoint(-60.0 * scale, 0.0));
         Bangs.Body.TeleportTo(point + new PxPoint(60.0 * scale, 0.0));
         Start(Greeting());
@@ -125,18 +138,44 @@ public sealed class Playground
     {
         twin.EndDrag(velocity);
         Rest(3.0);
+        if (House is { Shown: true } house && house.Bounds.Contains(twin.Feet - new PxPoint(0.0, 40.0 * twin.Scale)) && velocity.Length < 500.0 * twin.Scale)
+        {
+            twin.JumpIn(house, Math.Clamp((twin.Feet.X - house.Bounds.Left) / house.Bounds.Width, 0.1, 0.9));
+        }
     }
 
     public void Poke(Twin twin)
     {
         EndScene();
         Rest(3.0);
-        if (twin.Ready)
+        if (Free(twin))
         {
             twin.Cheer(1.4);
         }
 
         Say("콕", twin);
+    }
+
+    /// <summary>집을 들어 올릴 때. 안에 아이가 있으면 한마디 한다.</summary>
+    public void HoldHouse()
+    {
+        House!.Held = true;
+        if (new[] { Pigtails, Bangs }.FirstOrDefault(t => t.Settled) is { } inside)
+        {
+            Say("집이 흔들릴 때", inside);
+        }
+    }
+
+    /// <summary>집을 놓거나 치운다. 치우면 안에 있던 아이는 밖으로 나온다.</summary>
+    public void ShowHouse(bool shown)
+    {
+        House!.Shown = shown;
+        EndScene();
+        if (!shown)
+        {
+            Pigtails.LeaveHouse();
+            Bangs.LeaveHouse();
+        }
     }
 
     // ── 말하기 ────────────────────────────────
@@ -201,6 +240,12 @@ public sealed class Playground
 
     private void Wander(Twin twin)
     {
+        if (twin.Settled)
+        {
+            WanderInside(twin);
+            return;
+        }
+
         if (twin.Act != TwinAct.Idle || _now < _nextWander[twin] || Talking || twin.Body.CurrentSegment is not { } here)
         {
             return;
@@ -234,6 +279,28 @@ public sealed class Playground
             }
 
             twin.GoTo(Inside(here, x, 40.0 * twin.Scale), run);
+        }
+    }
+
+    private void WanderInside(Twin twin)
+    {
+        if (twin.Act != TwinAct.Idle || _now < _nextWander[twin])
+        {
+            return;
+        }
+
+        _nextWander[twin] = _now + Between(1.5, 4.0);
+        if (twin.OnPath)
+        {
+            twin.GoInside(twin.At > 0.0 ? 0.0 : House.Gate, run: true, onPath: twin.At > 0.0);
+        }
+        else if (_rng.NextDouble() < 0.3)
+        {
+            twin.Sit(Between(3.0, 6.0));
+        }
+        else
+        {
+            twin.GoInside(Between(0.05, 0.95), run: _rng.NextDouble() < 0.5);
         }
     }
 
@@ -305,6 +372,27 @@ public sealed class Playground
     private IEnumerable<int> Greeting()
     {
         SceneName = "인사";
+        if (BothSettled)
+        {
+            foreach (int _ in Wait(1.0))
+            {
+                yield return 0;
+            }
+
+            Say("처음 인사", Either());
+            foreach (int _ in WaitTalk())
+            {
+                yield return 0;
+            }
+
+            foreach (int _ in ComeOut(talk: false))
+            {
+                yield return 0;
+            }
+
+            yield break;
+        }
+
         foreach (int _ in WaitUntil(() => Pigtails.Ready && Bangs.Ready, 5.0))
         {
             yield return 0;
@@ -498,6 +586,216 @@ public sealed class Playground
         }
     }
 
+    private IEnumerable<int> PlayAtHome()
+    {
+        SceneName = "집에서 놀기";
+        Say("집에 가자", Either());
+        foreach (int _ in GoHome())
+        {
+            yield return 0;
+        }
+
+        foreach (int _ in WaitTalk())
+        {
+            yield return 0;
+        }
+
+        foreach (int game in new[] { 0, 1, 2 }.OrderBy(_ => _rng.Next()).Take(2))
+        {
+            if (!BothSettled)
+            {
+                yield break;
+            }
+
+            foreach (int _ in game switch { 0 => HideAndSeek(), 1 => ChaseInside(), _ => RestInside() })
+            {
+                yield return 0;
+            }
+        }
+
+        foreach (int _ in ComeOut(talk: true))
+        {
+            yield return 0;
+        }
+    }
+
+    /// <summary>둘 다 집 옆까지 가서 폴짝 뛰어 들어간다.</summary>
+    private IEnumerable<int> GoHome()
+    {
+        double limit = _now + 45.0;
+        while (!BothSettled && _now < limit)
+        {
+            foreach (Twin twin in new[] { Pigtails, Bangs })
+            {
+                if (!twin.Ready || twin.Moving || twin.Body.CurrentSegment is not { } here)
+                {
+                    continue;
+                }
+
+                double gap = twin.Feet.X - House!.Feet.X;
+                double near = (twin.Pigtails ? 175.0 : 205.0) * twin.Scale;
+                if (!here.IsTaskbar)
+                {
+                    twin.DropDown();
+                }
+                else if (Math.Abs(gap) > near + (12.0 * twin.Scale) && !AtEnd(twin, here, -gap))
+                {
+                    twin.GoTo(House.Feet.X + (Math.Sign(gap) * near), run: true);
+                }
+                else
+                {
+                    twin.JumpIn(House, twin.Pigtails ? 0.38 : 0.62);
+                }
+            }
+
+            yield return 0;
+        }
+    }
+
+    /// <summary>가려는 쪽 바닥 끝에 이미 닿았는지. 다른 모니터에 있는 집으로 갈 때 제자리걸음을 막는다.</summary>
+    private static bool AtEnd(Twin twin, PxSegment here, double direction) =>
+        direction > 0.0 ? twin.Feet.X > here.X1 - (40.0 * twin.Scale) : twin.Feet.X < here.X0 + (40.0 * twin.Scale);
+
+    /// <summary>집 안에 있는 아이가 차례로 밖으로 뛰어나온다.</summary>
+    private IEnumerable<int> ComeOut(bool talk)
+    {
+        Twin[] inside = new[] { Pigtails, Bangs }.Where(t => t.Inside).ToArray();
+        if (inside.Length == 0)
+        {
+            yield break;
+        }
+
+        if (talk && inside.Length == 2)
+        {
+            Say("밖으로 나가기", Either());
+        }
+
+        PxRect work = _map.GetMonitorAt(House!.Feet)?.WorkAreaPx ?? _map.VirtualBoundsPx;
+        double k = House.Scale;
+        int side = House.Feet.X - work.Left > work.Right - House.Feet.X ? -1 : 1;
+        foreach (Twin twin in inside)
+        {
+            if (twin.OnPath)
+            {
+                twin.GoInside(0.0, run: true, onPath: true);
+            }
+
+            foreach (int _ in WaitUntil(() => twin.Settled && !(twin.OnPath && twin.Moving), 5.0))
+            {
+                yield return 0;
+            }
+
+            double x = House.Feet.X + (side * (twin.Pigtails ? 250.0 : 185.0) * k);
+            twin.JumpOut(new PxPoint(Math.Clamp(x, work.Left + (40.0 * k), work.Right - (40.0 * k)), work.Bottom));
+            foreach (int _ in Wait(0.45))
+            {
+                yield return 0;
+            }
+        }
+
+        foreach (int _ in WaitUntil(() => Pigtails.Ready && Bangs.Ready, 5.0))
+        {
+            yield return 0;
+        }
+    }
+
+    private IEnumerable<int> HideAndSeek()
+    {
+        Twin seeker = Either();
+        Twin hider = Other(seeker);
+        seeker.GoInside(0.3, run: true);
+        Say("숨바꼭질 시작", seeker);
+        hider.GoInside(House.Gate, run: true);
+        foreach (int _ in WaitUntil(() => !hider.Moving, 8.0))
+        {
+            yield return 0;
+        }
+
+        hider.GoInside(1.0, run: true, onPath: true);
+        foreach (int _ in WaitUntil(() => hider.Hidden && !Talking, 10.0))
+        {
+            yield return 0;
+        }
+
+        foreach (double at in new[] { 0.05, 0.92, 0.35, House.Gate })
+        {
+            seeker.GoInside(at, run: true);
+            foreach (int _ in WaitUntil(() => !seeker.Moving, 8.0))
+            {
+                yield return 0;
+            }
+
+            foreach (int _ in Wait(0.5))
+            {
+                yield return 0;
+            }
+        }
+
+        Say("찾았다", seeker);
+        seeker.Cheer(2.2);
+        hider.GoInside(0.0, run: true, onPath: true);
+        foreach (int _ in WaitUntil(() => !hider.Moving, 5.0))
+        {
+            yield return 0;
+        }
+
+        hider.GoInside(House.Gate + 0.2, run: false);
+        foreach (int _ in WaitTalk())
+        {
+            yield return 0;
+        }
+    }
+
+    private IEnumerable<int> ChaseInside()
+    {
+        Twin runner = Either();
+        Twin chaser = Other(runner);
+        Say("술래잡기 시작", runner);
+        double end = _now + Between(6.0, 9.0);
+        double goal = runner.At < 0.5 ? 0.97 : 0.03;
+        while (_now < end)
+        {
+            if (Math.Abs(runner.At - goal) < 0.02)
+            {
+                goal = 1.0 - goal;
+            }
+
+            runner.GoInside(goal, run: true);
+            double gap = goal > runner.At ? -0.22 : 0.22;
+            if (Math.Abs(runner.At + gap - chaser.At) > 0.02)
+            {
+                chaser.GoInside(runner.At + gap, run: true);
+            }
+
+            yield return 0;
+        }
+
+        foreach (int _ in Finish("잡았다", chaser))
+        {
+            yield return 0;
+        }
+    }
+
+    private IEnumerable<int> RestInside()
+    {
+        Pigtails.GoInside(0.38, run: false);
+        Bangs.GoInside(0.58, run: false);
+        foreach (int _ in WaitUntil(() => !Pigtails.Moving && !Bangs.Moving, 14.0))
+        {
+            yield return 0;
+        }
+
+        Pigtails.Sit(12.0);
+        Bangs.Sit(12.0);
+        Pigtails.Body.FacingLeft = false;
+        Bangs.Body.FacingLeft = true;
+        Say("집에서 수다", Either());
+        foreach (int _ in WaitTalk())
+        {
+            yield return 0;
+        }
+    }
+
     private IEnumerable<int> GoUp(Twin twin, WindowSnapshot window)
     {
         SceneName = "창문 오르기";
@@ -534,6 +832,11 @@ public sealed class Playground
     /// <summary>같은 바닥에서 말하기 좋은 거리까지 만난다. 창문 위에 있는 아이는 내려온다.</summary>
     private IEnumerable<int> Meet()
     {
+        foreach (int _ in ComeOut(talk: true))
+        {
+            yield return 0;
+        }
+
         double limit = _now + 45.0;
         if (!Together)
         {
@@ -596,7 +899,7 @@ public sealed class Playground
             yield return 0;
         }
 
-        if (section is "잡았다" or "신난다" && Other(winner).Ready)
+        if (section is "잡았다" or "신난다" && Free(Other(winner)))
         {
             Other(winner).Cheer(1.8);
         }
@@ -606,6 +909,11 @@ public sealed class Playground
             yield return 0;
         }
     }
+
+    /// <summary>안에서든 밖에서든 새 놀이를 시작할 수 있는지.</summary>
+    private static bool Free(Twin twin) => twin.Ready || (twin.Settled && !twin.OnPath);
+
+    private bool BothSettled => Pigtails.Settled && Bangs.Settled;
 
     private bool Together =>
         Pigtails.Ready && Bangs.Ready &&
