@@ -3,13 +3,13 @@ namespace Twins.Core;
 /// <summary>유리 돔 집. 바닥에 놓여 있고, 마우스로 들어 옮기면 그 자리 바닥으로 내려온다. 안에서는 아이들이 작아진다.</summary>
 public sealed class House
 {
-    /// <summary>집 크기. 안의 길과 아이들도 같이 바뀐다.</summary>
+    /// <summary>집 크기. 안의 길도 같이 바뀐다.</summary>
     private const double Zoom = 2.0 / 3.0;
 
     // Zoom이 1일 때의 그림 크기와 그 안의 길(DIP, 왼쪽 위 기준). my/house.py layer=path 로 뽑은 값이다.
     public const double Width = 300.0 * Zoom;
     public const double Height = 401.0 * Zoom;
-    public const double ChildSize = 0.42 * Zoom;
+    public const double ChildSize = 0.42;
 
     /// <summary>안에서 문 앞까지 난 오솔길이 잔디와 만나는 자리.</summary>
     public const double Gate = 0.684;

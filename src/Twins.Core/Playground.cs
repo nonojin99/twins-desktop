@@ -32,8 +32,8 @@ public sealed class Playground
         House = house;
         if (house is { Shown: true })
         {
-            Pigtails.PutInside(house, 0.42);
-            Bangs.PutInside(house, 0.62);
+            Pigtails.PutInside(house, 0.34);
+            Bangs.PutInside(house, 0.66);
         }
 
         _nextWander[Pigtails] = _nextWander[Bangs] = 0.0;
@@ -300,7 +300,10 @@ public sealed class Playground
         }
         else
         {
-            twin.GoInside(Between(0.05, 0.95), run: _rng.NextDouble() < 0.5);
+            // 좁은 잔디에서 둘이 겹쳐 서지 않게, 다른 아이가 있는 자리에서 떨어진 곳으로 간다.
+            double other = Other(twin) is { Settled: true, OnPath: false } o ? o.At : -1.0;
+            double at = other < 0.0 ? Between(0.05, 0.95) : other > 0.5 ? Between(0.05, other - 0.3) : Between(other + 0.3, 0.95);
+            twin.GoInside(at, run: _rng.NextDouble() < 0.5);
         }
     }
 
@@ -644,7 +647,7 @@ public sealed class Playground
                 }
                 else
                 {
-                    twin.JumpIn(House, twin.Pigtails ? 0.38 : 0.62);
+                    twin.JumpIn(House, twin.Pigtails ? 0.34 : 0.66);
                 }
             }
 
@@ -717,7 +720,7 @@ public sealed class Playground
             yield return 0;
         }
 
-        foreach (double at in new[] { 0.05, 0.92, 0.35, House.Gate })
+        foreach (double at in new[] { 0.05, 0.92, 0.1, House.Gate - 0.3 })
         {
             seeker.GoInside(at, run: true);
             foreach (int _ in WaitUntil(() => !seeker.Moving, 8.0))
@@ -739,7 +742,7 @@ public sealed class Playground
             yield return 0;
         }
 
-        hider.GoInside(House.Gate + 0.2, run: false);
+        hider.GoInside(House.Gate + 0.05, run: false);
         foreach (int _ in WaitTalk())
         {
             yield return 0;
@@ -761,7 +764,7 @@ public sealed class Playground
             }
 
             runner.GoInside(goal, run: true);
-            double gap = goal > runner.At ? -0.22 : 0.22;
+            double gap = goal > runner.At ? -0.3 : 0.3;
             if (Math.Abs(runner.At + gap - chaser.At) > 0.02)
             {
                 chaser.GoInside(runner.At + gap, run: true);
@@ -778,8 +781,8 @@ public sealed class Playground
 
     private IEnumerable<int> RestInside()
     {
-        Pigtails.GoInside(0.38, run: false);
-        Bangs.GoInside(0.58, run: false);
+        Pigtails.GoInside(0.32, run: false);
+        Bangs.GoInside(0.64, run: false);
         foreach (int _ in WaitUntil(() => !Pigtails.Moving && !Bangs.Moving, 14.0))
         {
             yield return 0;
